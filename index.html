@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#080d1c">
+<title>Αστρολάβος AR</title>
+<style>
+/* Διάταξη: πλήρης οθόνη κάμερας. Πάνω η μεγάλη μέτρηση, κάτω τα κουμπιά. Τα λέιζερ και ο ορίζοντας ζωγραφίζονται πάνω στην εικόνα. */
+:root{
+  --bg:#080d1c; --panel:rgba(8,13,30,.82); --panel-solid:#0f172d; --ink:#f4f7ff; --mute:#a4b3da;
+  --line:rgba(160,185,255,.24); --cyan:#5fe3ff; --brass:#e9d8a6; --ok:#6df0a0; --warn:#ffb454;
+  --sun:#ffc400; --pol:#3d86ff; --sir:#ff3547; --veg:#22c768; --arc:#c94bff;
+  --f-ui:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-ui);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+[hidden]{display:none!important}
+
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#cam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+.glass{background:var(--panel);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+
+/* μεγάλη μέτρηση */
+#hud{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));
+  border-bottom:1px solid var(--line)}
+.hud-l{min-width:0;flex:1}
+.hud-name{display:flex;align-items:center;gap:8px;font-size:clamp(16px,4.6vw,22px);font-weight:700;line-height:1.15}
+.hud-name i{flex:none;width:14px;height:14px;border-radius:50%;background:var(--mute);box-shadow:0 0 0 3px rgba(255,255,255,.12)}
+.hud-cap{margin-top:4px;font-size:clamp(12px,3.4vw,14px);color:var(--mute);line-height:1.35;white-space:pre-line}
+.hud-val{flex:none;font-size:clamp(52px,17vw,92px);font-weight:800;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;
+  text-shadow:0 0 22px var(--glow,rgba(95,227,255,.45))}
+.hud-val small{font-size:.5em;font-weight:700;margin-left:2px;opacity:.9}
+#badge{position:fixed;z-index:4;left:max(12px,env(safe-area-inset-left,0px));font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  background:var(--warn);color:#241600;border-radius:6px;padding:4px 8px}
+#banner{position:fixed;z-index:6;left:12px;right:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;
+  border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
+#banner button{flex:none;border:1px solid var(--line);background:transparent;border-radius:8px;padding:6px 10px}
+
+/* κάτω πάνελ */
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;flex-direction:column;gap:8px;
+  padding:10px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));
+  border-top:1px solid var(--line)}
+#demoPanel{display:grid;grid-template-columns:1fr;gap:6px}
+#demoPanel label{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:13px;color:var(--mute)}
+#demoPanel label b{color:var(--ink);font-variant-numeric:tabular-nums}
+#demoPanel input{grid-column:1/-1;width:100%;accent-color:var(--cyan)}
+#chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.chip{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px 5px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.06);
+  min-width:0;opacity:.55}
+.chip .nm{display:flex;align-items:center;gap:2px;font-size:10.5px;letter-spacing:-.01em;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden}
+.chip .nm i{flex:none;width:8px;height:8px;border-radius:50%}
+.chip .v{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.chip.on{opacity:1;background:rgba(255,255,255,.1)}
+.chip.sel{border-color:var(--cyan)}
+#bar{display:grid;grid-template-columns:1fr 1.7fr 1fr;gap:8px}
+.btn{min-height:52px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.07);font-weight:700;font-size:15px;padding:0 8px}
+.btn.primary{background:var(--cyan);border-color:var(--cyan);color:#04141a;font-size:18px}
+.btn.primary:disabled{opacity:.45}
+.btn.cta{background:var(--cyan);border-color:var(--cyan);color:#04141a}
+.btn.ghost{background:transparent}
+#flash{position:fixed;inset:0;z-index:20;background:#fff;opacity:0;pointer-events:none}
+#flash.go{animation:fl .35s ease-out}
+@keyframes fl{from{opacity:.75}to{opacity:0}}
+#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:25;max-width:min(92vw,420px);text-align:center;font-weight:700;font-size:15px;
+  background:#fff;color:#08101f;padding:10px 16px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#rotate{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--bg);font-size:20px;font-weight:700;line-height:1.4}
+
+/* φύλλα */
+#scrim{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;max-height:86vh;overflow:auto;background:var(--panel-solid);border-top:1px solid var(--line);
+  border-radius:20px 20px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.sheet header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.sheet h2{margin:0;font-size:22px}
+.sheet h3{margin:18px 0 8px;font-size:15px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.sheet p{margin:6px 0;color:var(--mute);font-size:14px;line-height:1.5}
+.calc{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;margin-bottom:12px}
+.rule{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.rule span{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
+.delta{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.delta input,.fld input[type=number]{width:96px;font:inherit;font-weight:700;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.tblwrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:700}
+td.big{font-size:20px;font-weight:800}
+td .d{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+.empty{padding:18px 4px;color:var(--mute)}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.row-actions .btn{min-height:46px;padding:0 14px}
+.fld{display:grid;gap:6px;margin:10px 0}
+.fld label{display:flex;justify-content:space-between;gap:10px;font-weight:700}
+.fld output{font-variant-numeric:tabular-nums;color:var(--cyan)}
+.fld input[type=range]{width:100%;accent-color:var(--cyan)}
+.cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.cal button{display:flex;align-items:center;gap:8px;justify-content:flex-start;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-weight:600}
+.cal i{width:12px;height:12px;border-radius:50%;flex:none}
+
+/* αρχική οθόνη */
+#start{position:fixed;inset:0;z-index:50;overflow:auto;background:radial-gradient(120% 80% at 50% 0%,#16254d 0%,#0a1226 55%,#070b17 100%);
+  padding:calc(24px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
+.start-in{max-width:520px;margin:0 auto;display:grid;gap:18px}
+.start-in h1{margin:0;font-size:clamp(34px,9vw,48px);line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+.start-in .sub{margin:0;color:var(--mute);font-size:17px;line-height:1.45}
+.legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.legend div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:600;text-align:center}
+.legend svg{width:100%;max-width:56px;height:auto}
+.steps{margin:0;padding:0;list-style:none;display:grid;gap:10px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;font-size:16px;line-height:1.45}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:2px solid var(--cyan);color:var(--cyan);font-weight:800}
+.start-btns{display:grid;gap:10px}
+.start-btns .btn{min-height:58px;font-size:18px}
+.note{font-size:13px;color:var(--mute);line-height:1.5}
+.err{border:1px solid var(--warn);border-radius:12px;padding:12px;font-size:15px;line-height:1.45}
+@media (prefers-reduced-motion:reduce){#flash.go{animation:none;opacity:0}}
+</style>
+</head>
+<body>
+
+<canvas id="view" aria-label="Εικόνα κάμερας με ορίζοντα, λέιζερ και μετρήσεις"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+
+<section id="start">
+  <div class="start-in">
+    <h1>Αστρολάβος AR</h1>
+    <p class="sub">Μέτρησε το ύψος του Ήλιου και των αστεριών σε μοίρες, χωρίς GPS, όπως έκαναν οι ναυτικοί.</p>
+    <div class="legend" id="legend" aria-label="Τα σημάδια"></div>
+    <ol class="steps">
+      <li>Κρέμασε τα χάρτινα σημάδια στον τοίχο ή στο ταβάνι, σε διαφορετικά ύψη.</li>
+      <li>Στόχευσε με την κάμερα. Η εφαρμογή αναγνωρίζει το σχήμα και το χρώμα και ενώνει τον αστρολάβο με το σημάδι με λέιζερ.</li>
+      <li>Διάβασε το ύψος πάνω από τον ορίζοντα και πάτα «Μέτρηση» για να το κρατήσεις στον πίνακα.</li>
+    </ol>
+    <div id="startErr" class="err" hidden></div>
+    <div class="start-btns">
+      <button class="btn cta" id="goReal">Έναρξη με κάμερα</button>
+      <button class="btn ghost" id="goDemo">Δοκιμή χωρίς κάμερα</button>
+    </div>
+    <p class="note">Ο Ήλιος εδώ είναι χάρτινο σημάδι. Μην κοιτάς ποτέ τον πραγματικό Ήλιο, ούτε μέσα από το κινητό.</p>
+  </div>
+</section>
+
+<div id="hud" class="glass" hidden>
+  <div class="hud-l">
+    <div class="hud-name"><i id="hudDot"></i><span id="hudName">Δεν βλέπω σημάδι</span></div>
+    <div class="hud-cap" id="hudCap"></div>
+  </div>
+  <div class="hud-val" id="hudVal">—</div>
+</div>
+<div id="badge" hidden>Προσομοίωση</div>
+<div id="banner" class="glass" hidden><span id="bannerTxt"></span><button id="bannerBtn" hidden>Ακύρωση</button></div>
+
+<div id="dock" class="glass" hidden>
+  <div id="demoPanel" hidden>
+    <label for="simPitch">Κλίση κινητού (πόσο ψηλά κοιτάς) <b id="simPitchV">30°</b>
+      <input id="simPitch" type="range" min="-10" max="90" step="0.5" value="30"></label>
+    <label for="simYaw">Στροφή (προς τα πού κοιτάς) <b id="simYawV">180°</b>
+      <input id="simYaw" type="range" min="0" max="360" step="1" value="180"></label>
+  </div>
+  <div id="chips"></div>
+  <div id="bar">
+    <button class="btn" id="btnTable">Πίνακας <span id="cnt"></span></button>
+    <button class="btn primary" id="btnMeasure">Μέτρηση</button>
+    <button class="btn" id="btnSet">Ρυθμίσεις</button>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="toast" hidden></div>
+<div id="rotate" hidden>Κράτα το κινητό όρθιο (κάθετα) για να μετρήσεις σωστά.</div>
+
+<div id="scrim" hidden></div>
+
+<section id="shTable" class="sheet" hidden role="dialog" aria-labelledby="shTableT">
+  <header><h2 id="shTableT">Μετρήσεις</h2><button class="btn" data-close style="min-height:42px;padding:0 14px">Κλείσιμο</button></header>
+  <div class="calc">
+    <div class="rule"><b>Πολικός Αστέρας</b><span>φ = h</span></div>
+    <div class="rule"><b>Ήλιος το μεσημέρι</b><span>φ = 90° − h + δ</span></div>
+    <label class="delta" for="delta">Απόκλιση του Ήλιου δ για σήμερα <input id="delta" type="number" step="0.1" inputmode="decimal"> μοίρες</label>
+    <p>h είναι το ύψος που μέτρησες, φ το γεωγραφικό πλάτος του πλοίου και δ η απόκλιση του Ήλιου. Η τιμή του δ υπολογίζεται από την ημερομηνία και μπορείς να την αλλάξεις.</p>
+  </div>
+  <div class="tblwrap" id="tblWrap"></div>
+  <div class="row-actions">
+    <button class="btn cta" id="btnCopy">Αντιγραφή πίνακα</button>
+    <button class="btn" id="btnClear">Καθαρισμός</button>
+  </div>
+</section>
+
+<section id="shSet" class="sheet" hidden role="dialog" aria-labelledby="shSetT">
+  <header><h2 id="shSetT">Ρυθμίσεις</h2><button class="btn" data-close style="min-height:42px;padding:0 14px">Κλείσιμο</button></header>
+  <div class="fld">
+    <label for="fov">Οπτικό πεδίο της κάμερας <output id="fovV"></output></label>
+    <input id="fov" type="range" min="40" max="90" step="1">
+    <p>Αν ένα σημάδι δείχνει άλλο ύψος όταν είναι στη γωνία της οθόνης και άλλο όταν το φέρνεις στο κέντρο, άλλαξε αυτή την τιμή ώσπου να συμφωνούν.</p>
+  </div>
+  <div class="fld">
+    <label for="minArea">Ελάχιστο μέγεθος σημαδιού <output id="minAreaV"></output></label>
+    <input id="minArea" type="range" min="4" max="80" step="1">
+    <p>Μικρότερη τιμή αναγνωρίζει πιο μακρινά σημάδια, αλλά πιάνει και περισσότερα λάθη.</p>
+  </div>
+  <h3>Βαθμονόμηση χρώματος</h3>
+  <p>Αν κάποιο σημάδι δεν αναγνωρίζεται λόγω φωτισμού, διάλεξέ το και μετά άγγιξέ το στην οθόνη.</p>
+  <div class="cal" id="calBtns"></div>
+  <div class="row-actions"><button class="btn" id="btnResetCal">Επαναφορά χρωμάτων</button></div>
+</section>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Βασικά ---------- */
+const $ = id => document.getElementById(id);
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmt = (v, d = 1) => (v == null || isNaN(v)) ? '—' : v.toFixed(d).replace('.', ',').replace('-', '−');
+
+/* Σημάδια: ο Ήλιος και τέσσερα αστέρια. Το χρώμα (απόχρωση) τα ξεχωρίζει, το σχήμα βοηθά τα παιδιά. */
+const T = [
+  {id:'sun', name:'Ήλιος',           short:'Ήλιος',    col:'#ffc400', hue:52,  hw:13, smin:.50, vmin:.45},
+  {id:'pol', name:'Πολικός Αστέρας', short:'Πολικός',  col:'#3d86ff', hue:222, hw:28, smin:.45, vmin:.25},
+  {id:'sir', name:'Σείριος',         short:'Σείριος',  col:'#ff3547', hue:355, hw:16, smin:.60, vmin:.30},
+  {id:'veg', name:'Βέγας',           short:'Βέγας',    col:'#22c768', hue:140, hw:28, smin:.40, vmin:.25},
+  {id:'arc', name:'Αρκτούρος',       short:'Αρκτούρος',col:'#c94bff', hue:290, hw:26, smin:.35, vmin:.25}
+];
+const DEFAULT_COL = T.map(t => ({hue:t.hue, hw:t.hw, smin:t.smin, vmin:t.vmin}));
+const SHAPES = {
+  sun:{n:12, inner:.60, disc:.62},
+  pol:{n:5,  inner:.40},
+  sir:{n:4,  inner:.28},
+  veg:{n:6,  inner:.50},
+  arc:{n:8,  inner:.50}
+};
+/* Ο ψεύτικος ουρανός της δοκιμής: αζιμούθιο (0 = Βορράς) και ύψος σε μοίρες. */
+const SIM_SKY = {sun:{az:180, alt:29}, pol:{az:0, alt:38}, sir:{az:215, alt:21}, veg:{az:300, alt:62}, arc:{az:100, alt:47}};
+
+const view = $('view'), ctx = view.getContext('2d');
+const det = {c:document.createElement('canvas'), w:0, h:0, cls:null, seen:null, stack:null, ds:1};
+const dctx = det.c.getContext('2d', {willReadFrequently:true});
+
+const S = {mode:null, fov:66, minArea:12, delta:null, rows:[], pin:null, calib:-1, sensorOK:false, simPitch:30, simYaw:180, started:0};
+const cam = {W:0, H:0, cx:0, cy:0, f:600, fTrue:600, dpr:1};
+let up = [0, 1, 0];         // κατεύθυνση «πάνω» (προς το ζενίθ) στο σύστημα της οθόνης
+let upDev = [0, 1, 0], haveUp = false;
+const state = T.map(() => ({vis:false, x:0, y:0, r:0, last:0, alt:null, hist:[]}));
+
+/* ---------- Αποθήκευση ---------- */
+const KEY = 'astrolavos-ar-v1';
+function load(){
+  try{
+    const o = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (o.fov) S.fov = clamp(+o.fov, 40, 90);
+    if (o.minArea) S.minArea = clamp(+o.minArea, 4, 80);
+    if (typeof o.delta === 'number') S.delta = o.delta;
+    if (Array.isArray(o.rows)) S.rows = o.rows;
+    if (o.calib) T.forEach((t, i) => { const c = o.calib[t.id]; if (c) Object.assign(T[i], c); });
+  }catch(e){}
+}
+function save(){
+  try{
+    const calib = {};
+    T.forEach(t => { calib[t.id] = {hue:t.hue, hw:t.hw, smin:t.smin, vmin:t.vmin}; });
+    localStorage.setItem(KEY, JSON.stringify({fov:S.fov, minArea:S.minArea, delta:S.delta, rows:S.rows, calib}));
+  }catch(e){}
+}
+function declToday(){
+  const d = new Date(), start = new Date(d.getFullYear(), 0, 0);
+  const N = Math.floor((d - start) / 86400000);
+  return -23.44 * Math.cos(2 * Math.PI / 365 * (N + 10));
+}
+
+/* ---------- Σχήματα ---------- */
+function starPath(c, x, y, r, n, inner, rot){
+  c.beginPath();
+  for (let i = 0; i < n * 2; i++){
+    const rr = i % 2 ? r * inner : r, a = rot + i * Math.PI / n;
+    const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+    i ? c.lineTo(px, py) : c.moveTo(px, py);
+  }
+  c.closePath();
+}
+function drawShape(c, id, x, y, r, color){
+  const sh = SHAPES[id];
+  c.fillStyle = color;
+  starPath(c, x, y, r, sh.n, sh.inner, -Math.PI / 2);
+  c.fill();
+  if (sh.disc){ c.beginPath(); c.arc(x, y, r * sh.disc, 0, Math.PI * 2); c.fill(); }
+}
+function rr(c, x, y, w, h, r){
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+/* ---------- Γεωμετρία: κάμερα, ορίζοντας, ύψος ---------- */
+function screenAngle(){
+  const a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle
+          : (typeof window.orientation === 'number' ? window.orientation : 0);
+  return ((a % 360) + 360) % 360;
+}
+function computeUp(){
+  let u, a = 0;
+  if (S.mode === 'demo'){ const E = S.simPitch * D2R; u = [0, Math.cos(E), -Math.sin(E)]; }
+  else { u = upDev; a = screenAngle(); }
+  let sx, sy;
+  switch (a){
+    case 90:  sx = [0,-1,0]; sy = [1,0,0];  break;
+    case 180: sx = [-1,0,0]; sy = [0,-1,0]; break;
+    case 270: sx = [0,1,0];  sy = [-1,0,0]; break;
+    default:  sx = [1,0,0];  sy = [0,1,0];
+  }
+  up = [u[0]*sx[0]+u[1]*sx[1]+u[2]*sx[2], u[0]*sy[0]+u[1]*sy[1]+u[2]*sy[2], u[2]];
+}
+const camElev = () => Math.asin(clamp(-up[2], -1, 1)) * R2D;
+function altAt(px, py){
+  const rx = (px - cam.cx) / cam.f, ry = -(py - cam.cy) / cam.f;
+  const dot = -up[2] + rx * up[0] + ry * up[1];
+  return Math.asin(clamp(dot / Math.hypot(rx, ry, 1), -1, 1)) * R2D;
+}
+function proj(v){
+  if (v[2] >= -1e-4) return null;
+  const k = cam.f / -v[2];
+  return [cam.cx + v[0] * k, cam.cy - v[1] * k];
+}
+function sensorsReady(){ return S.mode === 'demo' || S.sensorOK; }
+
+function onOri(e){
+  if (e.beta == null || e.gamma == null) return;
+  const b = e.beta * D2R, g = e.gamma * D2R;
+  const u = [-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)];
+  if (!haveUp){ upDev = u; haveUp = true; }
+  else {
+    for (let i = 0; i < 3; i++) upDev[i] += (u[i] - upDev[i]) * .35;
+    const n = Math.hypot(upDev[0], upDev[1], upDev[2]);
+    upDev = upDev.map(v => v / n);
+  }
+  S.sensorOK = true;
+}
+
+/* ---------- Αναγνώριση σημαδιών ---------- */
+function classify(r, g, b){
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (mx < 40 || d === 0) return -1;
+  const s = d / mx, v = mx / 255;
+  if (s < .30) return -1;
+  let h;
+  if (mx === r) h = 60 * (((g - b) / d) % 6); else if (mx === g) h = 60 * ((b - r) / d + 2); else h = 60 * ((r - g) / d + 4);
+  if (h < 0) h += 360;
+  let best = -1, bd = 9;
+  for (let i = 0; i < T.length; i++){
+    const t = T[i];
+    if (s < t.smin || v < t.vmin) continue;
+    let dh = Math.abs(h - t.hue); if (dh > 180) dh = 360 - dh;
+    if (dh <= t.hw && dh / t.hw < bd){ bd = dh / t.hw; best = i; }
+  }
+  return best;
+}
+function sizeDetect(){
+  const ds = 360 / Math.max(cam.W, cam.H);
+  const w = Math.max(8, Math.round(cam.W * ds)), h = Math.max(8, Math.round(cam.H * ds));
+  if (w !== det.w || h !== det.h){
+    det.w = w; det.h = h; det.ds = ds; det.c.width = w; det.c.height = h;
+    det.cls = new Int8Array(w * h); det.seen = new Uint8Array(w * h); det.stack = new Int32Array(w * h);
+  }
+}
+function runDetect(now){
+  sizeDetect();
+  dctx.drawImage(view, 0, 0, view.width, view.height, 0, 0, det.w, det.h);
+  const w = det.w, h = det.h, img = dctx.getImageData(0, 0, w, h).data, cls = det.cls, seen = det.seen, stack = det.stack;
+  const N = w * h;
+  for (let i = 0, p = 0; i < N; i++, p += 4) cls[i] = classify(img[p], img[p+1], img[p+2]);
+  seen.fill(0);
+  const best = new Array(T.length).fill(null);
+  for (let i = 0; i < N; i++){
+    const c = cls[i];
+    if (c < 0 || seen[i]) continue;
+    let sp = 0; stack[sp++] = i; seen[i] = 1;
+    let area = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    while (sp){
+      const k = stack[--sp], x = k % w, y = (k / w) | 0;
+      area++; sx += x; sy += y;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0     && !seen[k-1] && cls[k-1] === c){ seen[k-1] = 1; stack[sp++] = k-1; }
+      if (x < w - 1 && !seen[k+1] && cls[k+1] === c){ seen[k+1] = 1; stack[sp++] = k+1; }
+      if (y > 0     && !seen[k-w] && cls[k-w] === c){ seen[k-w] = 1; stack[sp++] = k-w; }
+      if (y < h - 1 && !seen[k+w] && cls[k+w] === c){ seen[k+w] = 1; stack[sp++] = k+w; }
+    }
+    if (area < S.minArea) continue;
+    const fill = area / ((x1 - x0 + 1) * (y1 - y0 + 1));
+    if (fill < .18) continue;
+    if (!best[c] || area > best[c].area) best[c] = {area, cx:sx / area + .5, cy:sy / area + .5, bw:x1 - x0 + 1, bh:y1 - y0 + 1};
+  }
+  T.forEach((t, i) => {
+    const s = state[i], b = best[i];
+    if (b){
+      const x = b.cx / det.ds, y = b.cy / det.ds, r = Math.max(b.bw, b.bh) / 2 / det.ds;
+      if (!s.vis){ s.x = x; s.y = y; s.r = r; s.hist = []; } else { s.x += (x - s.x) * .6; s.y += (y - s.y) * .6; s.r += (r - s.r) * .5; }
+      s.vis = true; s.last = now;
+    } else if (s.vis && now - s.last > 450){ s.vis = false; }
+  });
+}
+function updateAlts(now){
+  state.forEach(s => {
+    if (!s.vis) return;
+    s.alt = altAt(s.x, s.y);
+    s.hist.push({t:now, a:s.alt});
+    while (s.hist.length && now - s.hist[0].t > 1200) s.hist.shift();
+  });
+}
+function stat(s, now, win = 800){
+  const a = s.hist.filter(h => now - h.t <= win).map(h => h.a);
+  if (!a.length) return null;
+  const m = a.reduce((p, c) => p + c, 0) / a.length;
+  const sd = Math.sqrt(a.reduce((p, c) => p + (c - m) * (c - m), 0) / a.length);
+  return {m, sd, n:a.length};
+}
+function activeIdx(){
+  if (S.pin != null) return S.pin;
+  let best = -1, bd = 1e9;
+  state.forEach((s, i) => { if (!s.vis) return; const d = Math.hypot(s.x - cam.cx, s.y - cam.cy); if (d < bd){ bd = d; best = i; } });
+  return best;
+}
+
+/* ---------- Εικόνα: κάμερα ή προσομοίωση ---------- */
+const video = $('cam');
+function drawVideo(){
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return false;
+  const sc = Math.max(cam.W / vw, cam.H / vh), dw = vw * sc, dh = vh * sc;
+  ctx.drawImage(video, (cam.W - dw) / 2, (cam.H - dh) / 2, dw, dh);
+  cam.f = Math.max(dw, dh) / (2 * Math.tan(S.fov * D2R / 2));
+  return true;
+}
+const dots = (() => { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return Array.from({length:70}, () => ({az:r() * 360, alt:3 + r() * 85, a:.25 + r() * .5})); })();
+function simBasis(){
+  const E = S.simPitch * D2R, Y = S.simYaw * D2R;
+  return {
+    fwd:[Math.cos(E)*Math.sin(Y), Math.cos(E)*Math.cos(Y), Math.sin(E)],
+    rgt:[Math.cos(Y), -Math.sin(Y), 0],
+    upc:[-Math.sin(E)*Math.sin(Y), -Math.sin(E)*Math.cos(Y), Math.cos(E)]
+  };
+}
+function simProject(az, alt, B, fT){
+  const A = alt * D2R, Z = az * D2R;
+  const d = [Math.cos(A) * Math.sin(Z), Math.cos(A) * Math.cos(Z), Math.sin(A)];
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const z = dot(d, B.fwd); if (z < .05) return null;
+  return [cam.cx + fT * dot(d, B.rgt) / z, cam.cy - fT * dot(d, B.upc) / z];
+}
+function drawDemo(){
+  const W = cam.W, H = cam.H, fT = Math.max(W, H) / (2 * Math.tan(33 * D2R));
+  cam.fTrue = fT; cam.f = Math.max(W, H) / (2 * Math.tan(S.fov * D2R / 2));
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#10151f'); g.addColorStop(1, '#313947');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const B = simBasis();
+  const yh = cam.cy + fT * Math.tan(S.simPitch * D2R);
+  if (yh < H){
+    ctx.fillStyle = '#3a3935'; ctx.fillRect(0, Math.max(0, yh), W, H - Math.max(0, yh));
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(0, yh - 1, W, 2);
+  }
+  dots.forEach(d => { const p = simProject(d.az, d.alt, B, fT); if (!p) return; ctx.fillStyle = 'rgba(255,255,255,' + d.a + ')'; ctx.fillRect(p[0] - 1, p[1] - 1, 2, 2); });
+  const R = fT * Math.tan(2.4 * D2R);
+  T.forEach(t => { const k = SIM_SKY[t.id], p = simProject(k.az, k.alt, B, fT); if (p) drawShape(ctx, t.id, p[0], p[1], R, t.col); });
+}
+
+/* ---------- Ζωγραφική πάνω στην εικόνα ---------- */
+function drawHorizon(){
+  const nx = up[0], ny = -up[1], nn = Math.hypot(nx, ny);
+  if (nn < .02) return null;
+  const k = cam.f * up[2] / (nn * nn), p0 = [cam.cx + nx * k, cam.cy + ny * k];
+  let tx = -ny / nn, ty = nx / nn; if (tx < 0){ tx = -tx; ty = -ty; }
+  const L = Math.hypot(cam.W, cam.H) * 1.5;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(95,227,255,.35)'; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(p0[0] - tx * L, p0[1] - ty * L); ctx.lineTo(p0[0] + tx * L, p0[1] + ty * L); ctx.stroke();
+  ctx.strokeStyle = '#5fe3ff'; ctx.lineWidth = 3; ctx.setLineDash([16, 10]);
+  ctx.beginPath(); ctx.moveTo(p0[0] - tx * L, p0[1] - ty * L); ctx.lineTo(p0[0] + tx * L, p0[1] + ty * L); ctx.stroke();
+  ctx.setLineDash([]);
+  /* ετικέτα πάνω στη γραμμή */
+  let t = Math.abs(tx) > .2 ? (cam.W * .22 - p0[0]) / tx : 0;
+  const lx = p0[0] + tx * t, ly = p0[1] + ty * t;
+  if (lx > 0 && lx < cam.W && ly > 90 && ly < cam.H - 60){
+    ctx.translate(lx, ly); ctx.rotate(Math.atan2(ty, tx));
+    ctx.font = '700 13px ' + getComputedStyle(document.body).fontFamily;
+    const txt = 'ΟΡΙΖΟΝΤΑΣ  0°', w = ctx.measureText(txt).width + 14;
+    ctx.fillStyle = 'rgba(8,13,30,.86)'; rr(ctx, -w / 2, -30, w, 22, 6); ctx.fill();
+    ctx.fillStyle = '#5fe3ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, -19);
+  }
+  ctx.restore();
+  return p0;
+}
+function drawAstrolabe(x, y, now){
+  const R = 34, rot = Math.atan2(up[0], up[1]);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,13,30,.8)';
+  ctx.beginPath(); ctx.arc(0, -R - 9, 8, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#e9d8a6'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, -R - 9, 8, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(8,13,30,.55)'; ctx.beginPath(); ctx.arc(0, 0, R + 4, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(8,13,30,.85)'; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 3.5; ctx.strokeStyle = '#e9d8a6'; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 36; i++){
+    const a = i * Math.PI / 18, len = i % 9 === 0 ? 13 : (i % 3 === 0 ? 9 : 5);
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * (R - len), Math.sin(a) * (R - len)); ctx.lineTo(Math.cos(a) * (R - 1), Math.sin(a) * (R - 1)); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(233,216,166,.6)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-R + 14, 0); ctx.lineTo(R - 14, 0); ctx.moveTo(0, -R + 14); ctx.lineTo(0, R - 14); ctx.stroke();
+  ctx.restore();
+}
+function laser(x0, y0, x1, y1, col, ph){
+  ctx.save(); ctx.lineCap = 'round';
+  ctx.strokeStyle = col; ctx.shadowColor = col;
+  ctx.shadowBlur = 22; ctx.globalAlpha = .55; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.shadowBlur = 10; ctx.globalAlpha = 1; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  const f = ph % 1, px = x0 + (x1 - x0) * f, py = y0 + (y1 - y0) * f;
+  ctx.fillStyle = '#fff'; ctx.shadowColor = col; ctx.shadowBlur = 16;
+  ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function dropLine(s, col){
+  let r = [(s.x - cam.cx) / cam.f, -(s.y - cam.cy) / cam.f, -1];
+  const n = Math.hypot(r[0], r[1], r[2]); r = r.map(v => v / n);
+  const dot = r[0]*up[0] + r[1]*up[1] + r[2]*up[2];
+  const hz = [r[0] - dot*up[0], r[1] - dot*up[1], r[2] - dot*up[2]], hn = Math.hypot(hz[0], hz[1], hz[2]);
+  const a = Math.asin(clamp(dot, -1, 1));
+  if (hn < 1e-3 || a < .02) return;
+  const h0 = hz.map(v => v / hn), pts = [];
+  for (let k = 0; k <= 16; k++){
+    const t = a * k / 16, c = Math.cos(t), sn = Math.sin(t);
+    pts.push(proj([h0[0]*c + up[0]*sn, h0[1]*c + up[1]*sn, h0[2]*c + up[2]*sn]));
+  }
+  ctx.save(); ctx.lineWidth = 2.5; ctx.setLineDash([7, 6]); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 4;
+  ctx.beginPath(); let pen = false;
+  pts.forEach(p => { if (!p){ pen = false; return; } pen ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); pen = true; });
+  ctx.stroke(); ctx.setLineDash([]);
+  if (pts[0]){ ctx.fillStyle = '#5fe3ff'; ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], 6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#04141a'; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.restore();
+}
+function tagBox(text, val, col, x, y){
+  ctx.save();
+  const fam = getComputedStyle(document.body).fontFamily;
+  ctx.font = '700 13px ' + fam; const w1 = ctx.measureText(text).width;
+  ctx.font = '800 28px ' + fam; const w2 = ctx.measureText(val).width;
+  const w = Math.max(w1, w2) + 22, h = 54;
+  x = clamp(x - w / 2, 8, cam.W - w - 8);
+  ctx.fillStyle = 'rgba(6,10,24,.9)'; rr(ctx, x, y, w, h, 10); ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '700 13px ' + fam; ctx.fillStyle = '#a4b3da'; ctx.fillText(text, x + w / 2, y + 18);
+  ctx.font = '800 28px ' + fam; ctx.fillStyle = '#fff'; ctx.fillText(val, x + w / 2, y + 46);
+  ctx.restore();
+  return {x, y, w, h};
+}
+function hintPill(text, y){
+  ctx.save();
+  ctx.font = '700 14px ' + getComputedStyle(document.body).fontFamily;
+  const w = ctx.measureText(text).width + 24;
+  ctx.fillStyle = 'rgba(6,10,24,.88)'; rr(ctx, cam.cx - w / 2, y, w, 26, 13); ctx.fill();
+  ctx.strokeStyle = '#5fe3ff'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#5fe3ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, cam.cx, y + 13.5);
+  ctx.restore();
+}
+function drawInset(i, m){
+  const t = T[i], W = 132, H = 104, x = cam.W - W - 10, y = hudBottom() + 10, ox = x + 18, oy = y + H - 18;
+  ctx.save();
+  ctx.fillStyle = 'rgba(6,10,24,.82)'; rr(ctx, x, y, W, H, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(160,185,255,.3)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.font = '700 11px ' + getComputedStyle(document.body).fontFamily; ctx.fillStyle = '#a4b3da'; ctx.textAlign = 'left'; ctx.fillText('ΣΧΕΔΙΟ', x + 10, y + 16);
+  ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(255,255,255,.4)';
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox, y + 22); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = '#5fe3ff'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(x + W - 10, oy); ctx.stroke();
+  const a = clamp(m, 0, 90) * D2R, L = 88;
+  ctx.strokeStyle = t.col; ctx.shadowColor = t.col; ctx.shadowBlur = 8; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + Math.cos(a) * L, oy - Math.sin(a) * L); ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ox + Math.cos(a) * L, oy - Math.sin(a) * L, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ox, oy, 30, 0, -a, true); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = '800 15px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'left';
+  ctx.fillText(fmt(m, 0) + '°', ox + 36, oy - 8);
+  ctx.fillStyle = '#a4b3da'; ctx.font = '700 11px ' + getComputedStyle(document.body).fontFamily;
+  ctx.fillText('ορίζοντας', x + W - 62, oy + 13);
+  ctx.restore();
+}
+const hudBottom = () => $('hud').offsetHeight + 4;
+
+function drawOverlay(now){
+  const dockH = $('dock').offsetHeight;
+  const hubX = cam.W / 2, hubY = cam.H - dockH - 84;
+  drawHorizon();
+  /* αν ο ορίζοντας είναι έξω από την εικόνα ή κρύβεται πίσω από τα κουμπιά, δείχνουμε προς τα πού βρίσκεται */
+  if (sensorsReady()){
+    const E = camElev(), edgeY = cam.H - dockH - 6, topY = hudBottom();
+    const hy = Math.abs(up[1]) > .02 ? cam.cy - cam.f * up[2] / up[1] : null;
+    const hidden = hy === null || hy < topY || hy > edgeY;
+    if (hidden && E > 1) hintPill('▼  Ο ορίζοντας είναι πιο κάτω', edgeY - 24);
+    else if (hidden && E < -1) hintPill('▲  Ο ορίζοντας είναι πιο πάνω', topY + 52);
+  }
+  /* στόχαστρο στο κέντρο */
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 4;
+  ctx.beginPath(); ctx.arc(cam.cx, cam.cy, 24, 0, Math.PI * 2);
+  ctx.moveTo(cam.cx - 38, cam.cy); ctx.lineTo(cam.cx - 12, cam.cy); ctx.moveTo(cam.cx + 12, cam.cy); ctx.lineTo(cam.cx + 38, cam.cy);
+  ctx.moveTo(cam.cx, cam.cy - 38); ctx.lineTo(cam.cx, cam.cy - 12); ctx.moveTo(cam.cx, cam.cy + 12); ctx.lineTo(cam.cx, cam.cy + 38);
+  ctx.stroke(); ctx.restore();
+
+  const act = activeIdx(), boxes = [];
+  const order = state.map((s, i) => i).filter(i => state[i].vis).sort((a, b) => state[a].y - state[b].y);
+  order.forEach(i => { if (sensorsReady()) dropLine(state[i], T[i].col); });
+  drawAstrolabe(hubX, hubY, now);
+  order.forEach(i => {
+    const s = state[i], t = T[i];
+    laser(hubX, hubY - 6, s.x, s.y, t.col, now * .0007 + i * .21);
+    ctx.save(); ctx.strokeStyle = t.col; ctx.lineWidth = i === act ? 4 : 2.5; ctx.shadowColor = t.col; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(14, s.r * 1.25), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  });
+  order.forEach(i => {
+    const s = state[i], t = T[i], st = stat(s, now);
+    const val = (sensorsReady() && st) ? fmt(st.m, 1) + '°' : '—';
+    const ry = Math.max(14, s.r * 1.25);
+    let y = s.y - ry - 12 - 54;
+    if (y < hudBottom() + 6) y = s.y + ry + 12;
+    boxes.forEach(b => { if (y < b.y + b.h + 4 && y + 54 > b.y - 4 && Math.abs(s.x - (b.x + b.w / 2)) < b.w) y = b.y + b.h + 6; });
+    boxes.push(tagBox(t.short, val, t.col, s.x, y));
+  });
+  if (act >= 0 && state[act].vis && sensorsReady()){ const st = stat(state[act], now); if (st) drawInset(act, st.m); }
+}
+
+/* ---------- Κεφαλίδα (HUD), κουμπιά, πίνακας ---------- */
+const hud = {name:$('hudName'), dot:$('hudDot'), cap:$('hudCap'), val:$('hudVal')};
+function setTxt(el, v){ if (el.textContent !== v) el.textContent = v; }
+function renderHud(now){
+  const act = activeIdx(), E = camElev();
+  const ok = sensorsReady();
+  if (act >= 0 && state[act].vis && ok){
+    const s = state[act], t = T[act], st = stat(s, now);
+    setTxt(hud.name, t.name); hud.dot.style.background = t.col;
+    const m = st ? st.m : s.alt;
+    hud.val.innerHTML = fmt(m, 1) + '<small>°</small>';
+    hud.val.style.setProperty('--glow', t.col + '99');
+    setTxt(hud.cap, 'ύψος πάνω από τον ορίζοντα\n± ' + fmt(st ? st.sd : 0, 1) + '° · από το ζενίθ ' + fmt(90 - m, 1) + '°');
+    $('btnMeasure').disabled = false;
+  } else if (act >= 0 && S.pin != null && ok){
+    setTxt(hud.name, T[act].name); hud.dot.style.background = T[act].col;
+    hud.val.textContent = '—'; hud.val.style.setProperty('--glow', 'rgba(95,227,255,.2)');
+    setTxt(hud.cap, 'Δεν το βλέπω. Στόχευσε το σημάδι.');
+    $('btnMeasure').disabled = true;
+  } else {
+    setTxt(hud.name, ok ? 'Δεν βλέπω σημάδι' : 'Χωρίς αισθητήρες κίνησης'); hud.dot.style.background = '#a4b3da';
+    hud.val.textContent = ok ? '—' : '?'; hud.val.style.setProperty('--glow', 'rgba(95,227,255,.2)');
+    setTxt(hud.cap, ok ? 'Στόχευσε ένα σημάδι. Ο άξονας της κάμερας είναι στα ' + fmt(E, 1) + '° πάνω από τον ορίζοντα.' : 'Δεν έρχονται δεδομένα κλίσης από το κινητό.');
+    $('btnMeasure').disabled = true;
+  }
+  state.forEach((s, i) => {
+    const c = chipEls[i], st = s.vis && ok ? stat(s, now) : null;
+    c.el.classList.toggle('on', s.vis);
+    c.el.classList.toggle('sel', S.pin === i);
+    setTxt(c.v, st ? fmt(st.m, 1) + '°' : '—');
+  });
+  /* θέσεις για τα στοιχεία που ακολουθούν τα πάνελ */
+  const hb = $('hud').offsetHeight;
+  $('badge').style.top = (hb + 8) + 'px';
+  $('banner').style.top = (hb + ($('badge').hidden ? 8 : 40)) + 'px';
+}
+const chipEls = [];
+function buildChips(){
+  const box = $('chips'); box.innerHTML = '';
+  T.forEach((t, i) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.type = 'button';
+    b.setAttribute('aria-label', t.name);
+    b.innerHTML = '<span class="nm"><i></i><span></span></span><span class="v">—</span>';
+    b.querySelector('i').style.background = t.col; b.querySelector('.nm span').textContent = t.short;
+    b.addEventListener('click', () => { S.pin = (S.pin === i) ? null : i; });
+    box.appendChild(b); chipEls.push({el:b, v:b.querySelector('.v')});
+  });
+}
+
+let toastTimer = 0;
+function toast(msg, ms = 2200){
+  const el = $('toast'); el.textContent = msg; el.hidden = false;
+  el.style.bottom = ($('dock').offsetHeight + 16) + 'px';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+function measure(){
+  const act = activeIdx(), now = performance.now();
+  if (act < 0 || !state[act].vis || !sensorsReady()){ toast('Δεν βλέπω το σημάδι.'); return; }
+  const st = stat(state[act], now, 1000); if (!st) return;
+  S.rows.push({id:T[act].id, name:T[act].name, h:st.m, sd:st.sd, t:Date.now()});
+  save(); renderTable();
+  const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  try{ navigator.vibrate && navigator.vibrate(40); }catch(e){}
+  toast('Αποθηκεύτηκε: ' + T[act].name + ' ' + fmt(st.m, 1) + '°');
+}
+function deltaVal(){ return S.delta == null ? Math.round(declToday() * 10) / 10 : S.delta; }
+function phiFor(row){
+  const d = deltaVal();
+  if (row.id === 'pol') return row.h;
+  if (row.id === 'sun') return 90 - row.h + d;
+  return null;
+}
+function renderTable(){
+  $('cnt').textContent = S.rows.length ? '(' + S.rows.length + ')' : '';
+  const w = $('tblWrap');
+  if (!S.rows.length){ w.innerHTML = '<div class="empty">Δεν υπάρχουν μετρήσεις ακόμα. Στόχευσε ένα σημάδι και πάτα «Μέτρηση».</div>'; return; }
+  let h = '<table><thead><tr><th>Σημάδι</th><th>Ύψος h</th><th>Πλάτος φ</th></tr></thead><tbody>';
+  S.rows.forEach(r => {
+    const t = T.find(x => x.id === r.id), p = phiFor(r);
+    h += '<tr><td><span class="d" style="background:' + t.col + '"></span>' + t.name + '</td><td class="big">' + fmt(r.h, 1) + '°</td><td class="big">' + (p == null ? '—' : fmt(p, 1) + '°') + '</td></tr>';
+  });
+  w.innerHTML = h + '</tbody></table>';
+}
+function copyTable(){
+  const lines = ['Σημάδι\tΎψος h\tΠλάτος φ'];
+  S.rows.forEach(r => { const p = phiFor(r); lines.push(r.name + '\t' + fmt(r.h, 1) + '°\t' + (p == null ? '—' : fmt(p, 1) + '°')); });
+  const txt = lines.join('\n');
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+    let ok = false; try{ ok = document.execCommand('copy'); }catch(e){}
+    ta.remove(); toast(ok ? 'Αντιγράφηκε' : 'Δεν έγινε αντιγραφή');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => toast('Αντιγράφηκε'), fallback); else fallback();
+}
+
+/* ---------- Φύλλα ---------- */
+function openSheet(id){ $('scrim').hidden = false; $(id).hidden = false; }
+function closeSheets(){ $('scrim').hidden = true; $('shTable').hidden = true; $('shSet').hidden = true; }
+function startCalib(i){
+  S.calib = i; closeSheets();
+  $('bannerTxt').textContent = 'Άγγιξε το σημάδι «' + T[i].name + '» στην οθόνη.';
+  $('bannerBtn').hidden = false; $('banner').hidden = false;
+}
+function endCalib(){ S.calib = -1; $('banner').hidden = true; $('bannerBtn').hidden = true; }
+function sampleColor(px, py){
+  sizeDetect();
+  const x = Math.round(px * det.ds), y = Math.round(py * det.ds), R = 3;
+  const x0 = clamp(x - R, 0, det.w - 1), y0 = clamp(y - R, 0, det.h - 1), w = clamp(x + R, 0, det.w - 1) - x0 + 1, h = clamp(y + R, 0, det.h - 1) - y0 + 1;
+  const d = dctx.getImageData(x0, y0, w, h).data;
+  let sx = 0, sy = 0, ss = 0, sv = 0, n = 0;
+  for (let p = 0; p < d.length; p += 4){
+    const r = d[p], g = d[p+1], b = d[p+2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn;
+    if (mx < 40 || df === 0 || df / mx < .2) continue;
+    let hh; if (mx === r) hh = 60 * (((g - b) / df) % 6); else if (mx === g) hh = 60 * ((b - r) / df + 2); else hh = 60 * ((r - g) / df + 4);
+    sx += Math.cos(hh * D2R); sy += Math.sin(hh * D2R); ss += df / mx; sv += mx / 255; n++;
+  }
+  if (!n) return null;
+  let hue = Math.atan2(sy, sx) * R2D; if (hue < 0) hue += 360;
+  return {hue, s:ss / n, v:sv / n};
+}
+function buildSettings(){
+  const box = $('calBtns'); box.innerHTML = '';
+  T.forEach((t, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<i></i><span></span>';
+    b.querySelector('i').style.background = t.col; b.querySelector('span').textContent = t.name;
+    b.addEventListener('click', () => startCalib(i)); box.appendChild(b);
+  });
+}
+function syncSettings(){
+  $('fov').value = S.fov; $('fovV').textContent = S.fov + '°';
+  $('minArea').value = S.minArea; $('minAreaV').textContent = S.minArea;
+  $('delta').value = deltaVal();
+}
+
+/* ---------- Εκκίνηση ---------- */
+function buildLegend(){
+  const box = $('legend'); box.innerHTML = '';
+  T.forEach(t => {
+    const sh = SHAPES[t.id], pts = [];
+    for (let i = 0; i < sh.n * 2; i++){ const r = i % 2 ? sh.inner : 1, a = -Math.PI / 2 + i * Math.PI / sh.n; pts.push((50 + Math.cos(a) * r * 46).toFixed(1) + ',' + (50 + Math.sin(a) * r * 46).toFixed(1)); }
+    const d = document.createElement('div');
+    d.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="' + pts.join(' ') + '" fill="' + t.col + '"/>' + (sh.disc ? '<circle cx="50" cy="50" r="' + (sh.disc * 46) + '" fill="' + t.col + '"/>' : '') + '</svg><span></span>';
+    d.querySelector('span').textContent = t.short; box.appendChild(d);
+  });
+}
+function showApp(mode){
+  S.mode = mode; S.started = performance.now();
+  $('start').hidden = true; $('hud').hidden = false; $('dock').hidden = false;
+  $('demoPanel').hidden = mode !== 'demo'; $('badge').hidden = mode !== 'demo';
+  resize();
+}
+function startErr(msg){ const e = $('startErr'); e.textContent = msg; e.hidden = false; }
+async function startReal(){
+  $('startErr').hidden = true;
+  try{
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      let r = 'denied'; try{ r = await DeviceOrientationEvent.requestPermission(); }catch(e){}
+      if (r !== 'granted') startErrKeep('Δεν δόθηκε άδεια για τους αισθητήρες κίνησης. Χωρίς αυτούς δεν μετριέται το ύψος.');
+    }
+    window.addEventListener('deviceorientation', onOri, true);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      startErr('Η κάμερα δεν ανοίγει σε αυτή τη σελίδα. Η εφαρμογή πρέπει να ανοίξει από διεύθυνση https:// και όχι από αρχείο ή http://. Μπορείς να δοκιμάσεις τη λειτουργία χωρίς κάμερα.'); return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false});
+    video.srcObject = stream; await video.play();
+    showApp('real');
+    setTimeout(() => { if (!S.sensorOK){ $('bannerTxt').textContent = 'Δεν έρχονται δεδομένα κλίσης από το κινητό. Η αναγνώριση λειτουργεί, αλλά το ύψος δεν μπορεί να μετρηθεί.'; $('banner').hidden = false; $('bannerBtn').hidden = true; } }, 2500);
+  }catch(err){
+    const n = err && err.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') startErr('Δεν δόθηκε άδεια για την κάμερα. Δώσε άδεια από τις ρυθμίσεις του browser και ξαναπάτησε «Έναρξη με κάμερα».');
+    else if (n === 'NotFoundError') startErr('Δεν βρέθηκε κάμερα σε αυτή τη συσκευή. Δοκίμασε τη λειτουργία χωρίς κάμερα.');
+    else startErr('Η κάμερα δεν άνοιξε (' + (n || 'άγνωστο σφάλμα') + '). Κλείσε άλλες εφαρμογές που τη χρησιμοποιούν και ξαναδοκίμασε.');
+  }
+}
+function startErrKeep(msg){ const e = $('startErr'); e.textContent = msg; e.hidden = false; }
+
+function resize(){
+  const W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (W === cam.W && H === cam.H && dpr === cam.dpr) return;
+  cam.W = W; cam.H = H; cam.dpr = dpr; cam.cx = W / 2; cam.cy = H / 2;
+  view.width = Math.round(W * dpr); view.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+let lastDet = 0, lastHud = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  if (!S.mode) return;
+  resize();
+  computeUp();
+  let ok = true;
+  if (S.mode === 'real') ok = drawVideo(); else drawDemo();
+  if (!ok){ ctx.fillStyle = '#080d1c'; ctx.fillRect(0, 0, cam.W, cam.H); }
+  else if (now - lastDet > 60){ lastDet = now; runDetect(now); }
+  if (ok){ updateAlts(now); drawOverlay(now); }
+  if (now - lastHud > 90){ lastHud = now; renderHud(now); }
+  $('rotate').hidden = !(S.mode === 'real' && cam.W > cam.H * 1.1);
+}
+
+/* ---------- Σύνδεση ---------- */
+function init(){
+  load(); buildLegend(); buildChips(); buildSettings(); syncSettings(); renderTable();
+  $('goReal').addEventListener('click', startReal);
+  $('goDemo').addEventListener('click', () => showApp('demo'));
+  $('btnMeasure').addEventListener('click', measure);
+  $('btnTable').addEventListener('click', () => { syncSettings(); renderTable(); openSheet('shTable'); });
+  $('btnSet').addEventListener('click', () => { syncSettings(); openSheet('shSet'); });
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+  $('scrim').addEventListener('click', closeSheets);
+  $('btnCopy').addEventListener('click', copyTable);
+  $('btnClear').addEventListener('click', () => { S.rows = []; save(); renderTable(); });
+  $('bannerBtn').addEventListener('click', endCalib);
+  $('delta').addEventListener('input', e => { const v = parseFloat(e.target.value); S.delta = isNaN(v) ? null : v; save(); renderTable(); });
+  $('fov').addEventListener('input', e => { S.fov = +e.target.value; $('fovV').textContent = S.fov + '°'; save(); });
+  $('minArea').addEventListener('input', e => { S.minArea = +e.target.value; $('minAreaV').textContent = S.minArea; save(); });
+  $('btnResetCal').addEventListener('click', () => { T.forEach((t, i) => Object.assign(t, DEFAULT_COL[i])); save(); toast('Τα χρώματα επανήλθαν'); });
+  $('simPitch').addEventListener('input', e => { S.simPitch = +e.target.value; $('simPitchV').textContent = fmt(S.simPitch, 1) + '°'; });
+  $('simYaw').addEventListener('input', e => { S.simYaw = +e.target.value; $('simYawV').textContent = Math.round(S.simYaw) + '°'; });
+
+  /* άγγιγμα στην οθόνη: βαθμονόμηση χρώματος ή σύρσιμο στην προσομοίωση */
+  let drag = null;
+  view.addEventListener('pointerdown', e => { drag = {x:e.clientX, y:e.clientY, moved:false}; try{ view.setPointerCapture(e.pointerId); }catch(_){} });
+  view.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    if (S.mode === 'demo' && drag.moved && S.calib < 0){
+      S.simYaw = (S.simYaw - dx * .12 + 360) % 360; S.simPitch = clamp(S.simPitch + dy * .12, -10, 90);
+      $('simYaw').value = S.simYaw; $('simPitch').value = S.simPitch;
+      $('simYawV').textContent = Math.round(S.simYaw) + '°'; $('simPitchV').textContent = fmt(S.simPitch, 1) + '°';
+      drag.x = e.clientX; drag.y = e.clientY;
+    }
+  });
+  view.addEventListener('pointerup', e => {
+    if (drag && !drag.moved && S.calib >= 0){
+      const c = sampleColor(e.clientX, e.clientY);
+      if (!c) toast('Δεν βρήκα χρώμα εκεί. Άγγιξε πιο κοντά στο σημάδι.');
+      else { const t = T[S.calib]; t.hue = c.hue; t.smin = clamp(c.s * .6, .25, .8); t.vmin = clamp(c.v * .5, .12, .6); save(); toast('Βαθμονομήθηκε: ' + t.name); endCalib(); }
+    }
+    drag = null;
+  });
+  $('simPitchV').textContent = fmt(S.simPitch, 1) + '°';
+  window.addEventListener('resize', resize);
+  window.addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
+  window.__astro = {S, state, cam, T, altAt, camElev, showApp, get up(){ return up; }, stat};
+  resize(); requestAnimationFrame(loop);
+}
+init();
+})();
+</script>
+</body>
+</html>
