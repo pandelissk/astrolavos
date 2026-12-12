@@ -34,7 +34,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--cyan);outline-o
 .hud-val{flex:none;font-size:clamp(52px,17vw,92px);font-weight:800;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;
   text-shadow:0 0 22px var(--glow,rgba(95,227,255,.45))}
 .hud-val small{font-size:.5em;font-weight:700;margin-left:2px;opacity:.9}
-#badge{position:fixed;z-index:4;left:max(12px,env(safe-area-inset-left,0px));font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+#home{position:fixed;z-index:6;left:max(12px,env(safe-area-inset-left,0px));min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--panel);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-weight:700;font-size:14px}
+#badge{position:fixed;z-index:4;left:calc(max(12px,env(safe-area-inset-left,0px)) + 112px);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
   background:var(--warn);color:#241600;border-radius:6px;padding:4px 8px}
 #banner{position:fixed;z-index:6;left:12px;right:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;
   border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.4}
@@ -149,6 +150,7 @@ td .d{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right
   </div>
   <div class="hud-val" id="hudVal">—</div>
 </div>
+<button id="home" type="button" hidden aria-label="Επιστροφή στην αρχική οθόνη">‹ Αρχική</button>
 <div id="badge" hidden>Προσομοίωση</div>
 <div id="banner" class="glass" hidden><span id="bannerTxt"></span><button id="bannerBtn" hidden>Ακύρωση</button></div>
 
@@ -664,8 +666,9 @@ function renderHud(now){
   });
   /* θέσεις για τα στοιχεία που ακολουθούν τα πάνελ */
   const hb = $('hud').offsetHeight;
-  $('badge').style.top = (hb + 8) + 'px';
-  $('banner').style.top = (hb + ($('badge').hidden ? 8 : 40)) + 'px';
+  $('home').style.top = (hb + 8) + 'px';
+  $('badge').style.top = (hb + 14) + 'px';
+  $('banner').style.top = (hb + 54) + 'px';
 }
 const chipEls = [];
 function buildChips(){
@@ -779,7 +782,7 @@ function buildLegend(){
 function showApp(mode){
   S.mode = mode; S.started = performance.now();
   $('start').hidden = true; $('hud').hidden = false; $('dock').hidden = false;
-  $('demoPanel').hidden = mode !== 'demo'; $('badge').hidden = mode !== 'demo';
+  $('demoPanel').hidden = mode !== 'demo'; $('badge').hidden = mode !== 'demo'; $('home').hidden = false;
   resize();
 }
 function startErr(msg){ const e = $('startErr'); e.textContent = msg; e.hidden = false; }
@@ -807,6 +810,16 @@ async function startReal(){
 }
 function startErrKeep(msg){ const e = $('startErr'); e.textContent = msg; e.hidden = false; }
 
+function goHome(){
+  closeSheets(); endCalib();
+  const st = video.srcObject; if (st){ st.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  window.removeEventListener('deviceorientation', onOri, true);
+  S.mode = null; S.sensorOK = false; S.pin = null; haveUp = false;
+  state.forEach(x => { x.vis = false; x.hist = []; x.alt = null; });
+  $('toast').hidden = true; $('rotate').hidden = true;
+  $('hud').hidden = true; $('dock').hidden = true; $('home').hidden = true; $('badge').hidden = true; $('banner').hidden = true;
+  $('startErr').hidden = true; $('start').hidden = false; $('start').scrollTop = 0;
+}
 function resize(){
   const W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (W === cam.W && H === cam.H && dpr === cam.dpr) return;
@@ -836,6 +849,7 @@ function init(){
   $('goReal').addEventListener('click', startReal);
   $('goDemo').addEventListener('click', () => showApp('demo'));
   $('btnMeasure').addEventListener('click', measure);
+  $('home').addEventListener('click', goHome);
   $('btnTable').addEventListener('click', () => { syncSettings(); renderTable(); openSheet('shTable'); });
   $('btnSet').addEventListener('click', () => { syncSettings(); openSheet('shSet'); });
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
